@@ -1,0 +1,53 @@
+name: Doi chu base64 thanh anh that
+on:
+  push:
+    branches: [main]
+    paths: ["**.png", "**.jpg", "**.jpeg", "**.webp"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: doi-anh
+jobs:
+  doi-anh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Doi anh
+        run: |
+          python3 - <<'PY'
+          import base64, binascii, pathlib
+          def la_anh(b):
+              return (b.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff"))
+                      or (b[:4] == b"RIFF" and b[8:12] == b"WEBP"))
+          for p in sorted(pathlib.Path(".").rglob("*")):
+              if ".git" in p.parts or p.is_symlink() or not p.is_file():
+                  continue
+              if p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+                  continue
+              b = p.read_bytes()
+              if la_anh(b):
+                  continue
+              s = b.strip()
+              if s.startswith(b"data:") and b"," in s:
+                  s = s.split(b",", 1)[1]
+              try:
+                  moi = base64.b64decode(b"".join(s.split()), validate=True)
+              except (binascii.Error, ValueError):
+                  moi = b""
+              if la_anh(moi):
+                  p.write_bytes(moi)
+                  print("Da doi:", p)
+              else:
+                  print("::warning::Khong phai anh, giu nguyen:", p)
+          PY
+      - name: Luu lai
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Khong co gi de doi"; exit 0; fi
+          git commit -m "Doi base64 thanh anh that"
+          git pull --rebase origin main
+          git push origin HEAD:main
